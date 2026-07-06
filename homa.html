@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Hamster Clone</title>
+    <!-- Подключаем официальный скрипт Telegram WebApp -->
+    <script src="https://telegram.org"></script>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body {
+            margin: 0; background: linear-gradient(135deg, #1a1a2e, #16161a); color: #fff;
+            font-family: 'Arial', sans-serif; display: flex; flex-direction: column;
+            align-items: center; justify-content: space-between; height: 100vh; padding: 20px; overflow: hidden;
+        }
+        .header { text-align: center; margin-top: 20px; }
+        .score-container { font-size: 42px; font-weight: bold; color: #f39c12; text-shadow: 0 0 10px rgba(243, 156, 18, 0.5); }
+        .stats { font-size: 16px; color: #bdc3c7; margin-top: 5px; }
+        .clicker-container { position: relative; display: flex; justify-content: center; align-items: center; width: 100%; max-width: 300px; height: 300px; }
+        .coin {
+            width: 220px; height: 220px; background: radial-gradient(circle, #f1c40f, #d35400);
+            border-radius: 50%; box-shadow: 0 10px 30px rgba(211, 84, 0, 0.6), inset 0 0 20px rgba(255,255,255,0.4);
+            cursor: pointer; transition: transform 0.05s ease; display: flex; align-items: center; justify-content: center; border: 8px solid #f39c12;
+        }
+        .coin:active { transform: scale(0.95); }
+        .coin-inner { font-size: 80px; }
+        .floating-text { position: absolute; font-size: 28px; font-weight: bold; color: #2ecc71; pointer-events: none; animation: floatUp 0.8s ease-out forwards; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-100px) scale(1.2); } }
+        .upgrade-panel { background: rgba(255, 255, 255, 0.05); border-radius: 15px; padding: 15px; width: 100%; max-width: 350px; margin-bottom: 20px; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .btn { width: 100%; background: #27ae60; border: none; padding: 12px; color: white; font-size: 16px; font-weight: bold; border-radius: 10px; cursor: pointer; transition: background 0.2s; }
+        .btn:disabled { background: #7f8c8d; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="score-container" id="score">0</div>
+        <div class="stats" id="pbc">Прибыль за клик: +1</div>
+    </div>
+
+    <div class="clicker-container" id="clickerArea">
+        <div class="coin" id="coinBtn">
+            <div class="coin-inner">🐹</div>
+        </div>
+    </div>
+
+    <div class="upgrade-panel">
+        <button class="btn" id="upgradeBtn" disabled>Прокачать хомяка (Цена: 50)</button>
+    </div>
+
+    <script>
+        // Инициализируем Telegram WebApp
+        const tg = window.Telegram?.WebApp;
+        if (tg) tg.ready();
+
+        let score = 0;
+        let profitPerClick = 1;
+        let upgradeCost = 50;
+
+        const scoreEl = document.getElementById('score');
+        const pbcEl = document.getElementById('pbc');
+        const coinBtn = document.getElementById('coinBtn');
+        const upgradeBtn = document.getElementById('upgradeBtn');
+        const clickerArea = document.getElementById('clickerArea');
+
+        function updateUI() {
+            scoreEl.textContent = Math.floor(score);
+            pbcEl.textContent = `Прибыль за клик: +${profitPerClick}`;
+            upgradeBtn.textContent = `Прокачать хомяка (Цена: ${upgradeCost})`;
+            upgradeBtn.disabled = score < upgradeCost;
+        }
+
+        // Сохранение данных в Облако Telegram (или LocalStorage в обычном браузере)
+        function saveGame() {
+            const data = JSON.stringify({ score, profitPerClick, upgradeCost });
+            if (tg?.CloudStorage) {
+                tg.CloudStorage.setItem('game_save_data', data);
+            } else {
+                localStorage.setItem('game_save_data', data);
+            }
+        }
+
+        // Загрузка данных
+        function loadGame() {
+            if (tg?.CloudStorage) {
+                tg.CloudStorage.getItem('game_save_data', (err, value) => {
+                    if (!err && value) applyData(value);
+                });
+            } else {
+                const value = localStorage.getItem('game_save_data');
+                if (value) applyData(value);
+            }
+        }
+
+        function applyData(jsonString) {
+            try {
+                const data = JSON.parse(jsonString);
+                score = data.score || 0;
+                profitPerClick = data.profitPerClick || 1;
+                upgradeCost = data.upgradeCost || 50;
+                updateUI();
+            } catch(e) { console.error(e); }
+        }
+
+        // Автосохранение каждые 5 секунд
+        setInterval(saveGame, 5000);
+
+        // Логика клика
+        coinBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.touches.length; i++) {
+                score += profitPerClick;
+                createFloatingText(e.touches[i].clientX, e.touches[i].clientY);
+            }
+            updateUI();
+        });
+
+        coinBtn.addEventListener('mousedown', (e) => {
+            if ('ontouchstart' in window) return;
+            score += profitPerClick;
+            createFloatingText(e.clientX, e.clientY);
+            updateUI();
+        });
+
+        function createFloatingText(x, y) {
+            const rect = clickerArea.getBoundingClientRect();
+            const text = document.createElement('div');
+            text.className = 'floating-text';
+            text.textContent = `+${profitPerClick}`;
+            text.style.left = `${x - rect.left - 15}px`;
+            text.style.top = `${y - rect.top - 20}px`;
+            clickerArea.appendChild(text);
+            setTimeout(() => text.remove(), 800);
+        }
+
+        // Покупка улучшения
+        upgradeBtn.addEventListener('click', () => {
+            if (score >= upgradeCost) {
+                score -= upgradeCost;
+                profitPerClick += 1;
+                upgradeCost = Math.round(upgradeCost * 1.5);
+                updateUI();
+                saveGame(); // Сразу сохраняем при покупке
+            }
+        });
+
+        // Запуск загрузки при старте
+        loadGame();
+        updateUI();
+    </script>
+</body>
+</html>
